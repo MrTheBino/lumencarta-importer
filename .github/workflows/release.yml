@@ -1,0 +1,37 @@
+name: Release
+
+# A tag v<x.y.z> (the version in module.json) builds the zip and attaches it with module.json to a
+# draft release; publishing it by hand makes it the version Foundry installs.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: The tag matches module.json
+        run: |
+          version=$(node -p "JSON.parse(fs.readFileSync('module.json', 'utf8')).version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match module.json version $version"
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: Draft release with its files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --generate-notes \
+            --title "Lumencarta Importer ${GITHUB_REF_NAME#v}" \
+            dist/lumencarta-importer.zip dist/module.json
